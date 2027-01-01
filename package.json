@@ -1,0 +1,1 @@
+{ "name": "flockledger-platform", "version": "5.3.0", "private": true, "scripts": { "build:css": "tailwindcss -c tailwind.config.js -i src/input.css -o assets/tailwind.css --minify" }, "devDependencies": { "tailwindcss": "3.4.19" } }

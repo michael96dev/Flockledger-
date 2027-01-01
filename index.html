@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="assets/tailwind.css">
+    <link rel="stylesheet" href="assets/shared-ui.css">
+    <title>FlockLedger v5.3 — Agribusiness Profit & Cash Flow Tracker</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <div id="toast-container" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Confirm modal -->
+    <div id="del-batch-modal" class="hidden fixed inset-0 z-50 items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="card max-w-md w-full p-6 shadow-xl">
+            <div class="flex items-start gap-3">
+                <div class="p-2.5 rounded-xl bg-red-50 text-red-600 dark:bg-red-500/15 shrink-0"><i data-lucide="trash-2" class="w-5 h-5"></i></div>
+                <div><h3 id="db-title" class="text-base font-semibold tx">Delete batch</h3><p id="db-summary" class="text-sm tx2 mt-1"></p></div>
+            </div>
+            <button type="button" data-click="exportJSON()" class="btn2 w-full mt-4 px-3 py-2 text-xs font-semibold">Download a JSON backup first</button>
+            <label class="lbl mt-4">Type the batch name to confirm</label><input id="db-input" type="text" autocomplete="off" class="inp">
+            <div class="flex gap-2 mt-4"><button id="db-cancel" type="button" class="btn2 flex-1 py-2.5 text-sm font-semibold">Cancel</button><button id="db-ok" type="button" disabled class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold opacity-50">Delete forever</button></div>
+        </div>
+    </div>
+    <div id="confirm-modal" class="hidden fixed inset-0 z-50 items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="card max-w-md w-full p-6 shadow-xl">
+            <div class="flex items-start gap-3">
+                <div class="p-2.5 rounded-xl bg-red-50 text-red-600 dark:bg-red-500/15 shrink-0"><i data-lucide="alert-triangle" class="w-5 h-5"></i></div>
+                <div>
+                    <h3 id="confirm-title" class="text-base font-semibold tx">Confirm Action</h3>
+                    <p id="confirm-message" class="text-sm tx2 mt-1">Are you sure you want to proceed?</p>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 mt-6">
+                <button id="confirm-cancel" class="btn2 px-4 py-2 text-sm font-medium">Cancel</button>
+                <button id="confirm-ok" class="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-xl transition">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- New batch modal -->
+    <div id="new-batch-modal" class="hidden fixed inset-0 z-50 items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="card max-w-md w-full p-6 shadow-xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-bold tx">Create New Batch / Profile</h3>
+                <button data-click="closeModal('new-batch-modal')" class="p-1.5 rounded-lg tx3 hover:opacity-70"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form id="new-batch-form" class="space-y-3.5">
+                <div>
+                    <label class="lbl">Agribusiness Type</label>
+                    <select id="nb-profile" class="inp"></select>
+                    <p id="nb-profile-hint" class="text-[11px] tx3 mt-1"></p>
+                </div>
+                <div>
+                    <label class="lbl">Profile Name</label>
+                    <input id="nb-name" type="text" required placeholder="e.g., Layers - New Flock" class="inp">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="lbl">Sub-type</label>
+                        <select id="nb-type" class="inp"></select>
+                    </div>
+                    <div>
+                        <div class="flex items-center justify-between">
+                            <label id="nb-count-label" class="lbl">Starting Birds</label>
+                            <button type="button" data-click="setVal('nb-count',0)" class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline mb-1">Start at 0</button>
+                        </div>
+                        <input id="nb-count" type="number" min="0" step="any" required value="50" class="inp">
+                    </div>
+                </div>
+                <p class="text-[11px] tx3 -mt-1">Tip: start at 0 to create an empty batch, then use Transfer to move stock (and its share of costs) in from another batch.</p>
+                <div>
+                    <label id="nb-price-label" class="lbl">Default Selling Price / Bird</label>
+                    <input id="nb-price" type="number" min="0" step="any" required value="550" class="inp">
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition">Create Profile</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Transfer modal -->
+    <div id="transfer-modal" class="hidden fixed inset-0 z-50 items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="card max-w-md w-full p-6 shadow-xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-bold tx">Transfer Stock Between Batches</h3>
+                <button data-click="closeModal('transfer-modal')" class="p-1.5 rounded-lg tx3 hover:opacity-70"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form id="transfer-form" class="space-y-3.5">
+                <div><label class="lbl">From Batch</label><select id="tr-from" required class="inp"></select></div>
+                <div><label class="lbl">To Batch (same agribusiness type)</label><select id="tr-to" required class="inp"></select></div>
+                <div><label id="tr-qty-label" class="lbl">Quantity to Transfer</label><input id="tr-qty" type="number" min="0.1" step="any" required value="10" class="inp"></div>
+                <p id="tr-hint" class="text-xs tx3"></p>
+                <p id="tr-hidden" class="text-[11px] tx3"></p>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition">Confirm Transfer</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Sweep modal -->
+    <div id="sweep-modal" class="hidden fixed inset-0 z-50 items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="card max-w-md w-full p-6 shadow-xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-bold tx">Move Cash &amp; Pochi to Bank</h3>
+                <button data-click="closeModal('sweep-modal')" class="p-1.5 rounded-lg tx3 hover:opacity-70"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form id="sweep-form" class="space-y-3.5">
+                <div id="sweep-rows" class="space-y-2.5"></div>
+                <div><label class="lbl">Deposit into</label><select id="sweep-dest" required class="inp"></select></div>
+                <div><label class="lbl">Date</label><input id="sweep-date" type="date" required class="inp"></div>
+                <div class="sub p-3 flex items-center justify-between"><span class="text-xs font-medium tx2">Total moving</span><span id="sweep-total" class="text-base font-bold tx">KES 0</span></div>
+                <p class="text-xs tx3">Do the real M-Pesa or bank deposit first, then confirm here so the ledger matches.</p>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition">Confirm Transfer</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Match unmatched transaction modal -->
+    <div id="match-modal" class="hidden fixed inset-0 z-50 items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="card max-w-md w-full p-6 shadow-xl">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-base font-bold tx">Match Transaction to Batch</h3>
+                <button data-click="closeModal('match-modal')" class="p-1.5 rounded-lg tx3 hover:opacity-70"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div id="match-summary" class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs mb-4 text-emerald-900 dark:bg-emerald-500/10 dark:border-emerald-500/30 dark:text-emerald-200"></div>
+            <form id="match-form" class="space-y-3.5">
+                <input type="hidden" id="match-tx-id">
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label class="lbl">Assign to Batch</label><select id="match-batch" required class="inp"></select></div>
+                    <div><label class="lbl">Received In (Account)</label><select id="match-account" required class="inp"></select></div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="lbl">Record As</label>
+                        <select id="match-kind" class="inp">
+                            <option value="sale">Primary Sale (Revenue)</option>
+                            <option value="other_sale">Other Revenue</option>
+                            <option value="cost">Expense / Cost</option>
+                        </select>
+                    </div>
+                    <div id="match-qty-wrap"><label class="lbl">Qty</label><input id="match-qty" type="number" min="0.1" step="any" value="1" class="inp"></div>
+                </div>
+                <div id="match-cat-wrap" class="hidden"><label class="lbl">Expense Category</label><select id="match-cat" class="inp"></select></div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition">Confirm & Reconcile</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- HEADER -->
+    <header class="card !rounded-none !border-x-0 !border-t-0 sticky top-0 z-40" style="backdrop-filter:blur(8px)">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2.5">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div id="hdr-icon" data-click="switchTab('settings')" title="Change icon in Settings" class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-700 flex items-center justify-center text-white text-xl shadow-sm shrink-0 cursor-pointer overflow-hidden"></div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <h1 id="brand-name" class="text-lg font-bold tx tracking-tight truncate">FlockLedger</h1>
+                            <span id="cur-badge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30">KES</span>
+                        </div>
+                        <p id="hdr-sub" class="text-xs tx3 truncate"></p>
+                    </div>
+                </div>
+
+                <nav id="main-nav" class="order-last w-full xl:order-none xl:w-auto flex items-center gap-1 sub p-1 !bg-slate-100 dark:!bg-slate-800 overflow-x-auto" aria-label="Main Tabs">
+                    <button data-tab="master" class="nav-tab hidden flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition"><i data-lucide="layers" class="w-4 h-4"></i><span>Whole Farm</span></button>
+                    <button data-tab="dashboard" class="nav-tab flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition"><i data-lucide="layout-dashboard" class="w-4 h-4"></i><span>Dashboard</span></button>
+                    <button data-tab="costs" class="nav-tab flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition"><i data-lucide="wallet" class="w-4 h-4"></i><span>Costs & Cash Flow</span></button>
+                    <button data-tab="sales" class="nav-tab flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition"><i data-lucide="trending-up" class="w-4 h-4"></i><span>Sales & Revenue</span></button>
+                    <button data-tab="losses" class="nav-tab flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition"><i data-lucide="activity" class="w-4 h-4"></i><span>Losses & Drawings</span></button>
+                    <button data-tab="loans" class="nav-tab flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition"><i data-lucide="piggy-bank" class="w-4 h-4"></i><span>Loans</span></button>
+                    <button data-tab="reports" class="nav-tab flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition"><i data-lucide="landmark" class="w-4 h-4"></i><span>Bank Ratios</span></button>
+                    <button data-tab="unmatched" class="nav-tab md:hidden flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition"><i data-lucide="inbox" class="w-4 h-4"></i><span>Unmatched</span><span id="mob-unm" class="px-1.5 rounded-full bg-amber-500 text-white text-[10px]">0</span></button>
+                    <button data-tab="settings" class="nav-tab flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition"><i data-lucide="settings" class="w-4 h-4"></i><span>Settings</span></button>
+                </nav>
+
+                <div class="flex items-center gap-2 shrink-0">
+                    <select id="batch-switcher" class="inp !w-auto max-w-[210px] !py-1.5 text-xs font-semibold cursor-pointer hidden sm:block"></select>
+                    <button data-click="openTransferModal()" title="Transfer stock between batches" class="btn2 p-2"><i data-lucide="arrow-left-right" class="w-4 h-4"></i></button>
+                    <select id="role-switcher" title="Role-specific tips" class="inp !w-auto !py-1.5 text-xs font-semibold cursor-pointer hidden lg:block">
+                        <option value="admin">Role: Admin</option><option value="stock">Role: Stock Mgr</option><option value="cashier">Role: Cashier</option>
+                    </select>
+                    <button id="theme-btn" title="Toggle dark / light mode" class="btn2 p-2"><i data-lucide="moon" id="theme-icon" class="w-4 h-4"></i></button>
+                    <button id="rail-btn" data-click="toggleRail()" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 dark:bg-amber-500/15 dark:border-amber-500/30 dark:text-amber-200 text-xs font-bold transition">
+                        <i data-lucide="inbox" class="w-3.5 h-3.5"></i><span>Unmatched</span><span id="hdr-unm" class="px-1.5 rounded-full bg-amber-500 text-white text-[10px]">0</span>
+                    </button>
+                    <button data-click="switchTab('settings')" title="Click to update default selling price" class="hidden 2xl:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 dark:bg-amber-500/15 dark:border-amber-500/30 dark:text-amber-200 transition">
+                        <i data-lucide="tag" class="w-3.5 h-3.5 text-amber-600"></i>
+                        <div class="text-left leading-tight"><span id="hdr-price-label" class="block text-[10px] uppercase tracking-wider font-semibold">Price / Bird</span><span id="hdr-price" class="text-xs font-bold">KES 0</span></div>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="sm:hidden px-4 pt-3"><select id="m-batch-switcher" class="inp text-xs font-semibold"></select></div>
+
+    <div class="flex-1 flex max-w-[1600px] w-full mx-auto">
+    <main class="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Sweep reminder -->
+        <div id="sweep-banner" class="hidden card px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 border-l-4 !border-l-amber-500 bg-amber-50/60 dark:bg-amber-500/10">
+            <div class="flex items-center gap-2.5 min-w-0"><span class="p-1.5 rounded-lg bg-amber-500/20 text-amber-600"><i data-lucide="bell-ring" class="w-4 h-4"></i></span><p id="sweep-text" class="text-xs sm:text-sm font-medium tx"></p></div>
+            <div class="flex items-center gap-2 sm:ml-auto shrink-0"><button type="button" data-click="snoozeSweep()" class="btn2 px-3 py-1.5 text-xs font-semibold">Remind me tomorrow</button><button type="button" data-click="openSweep()" class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold transition">Review &amp; transfer</button></div>
+        </div>
+
+        <!-- Role tip -->
+        <div class="card px-4 py-2.5 flex items-center gap-2.5 border-l-4 !border-l-emerald-500">
+            <span id="tip-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 shrink-0">Admin Tip</span>
+            <div class="min-w-0 flex-1 overflow-hidden"><p id="tip-text" class="tip-run text-xs sm:text-sm font-medium tx"></p></div>
+            <select id="tip-role-m" class="lg:hidden inp !w-auto !py-1 text-[11px] font-semibold ml-auto"><option value="admin">Admin</option><option value="stock">Stock</option><option value="cashier">Cashier</option></select>
+        </div>
+
+        <!-- ================= TAB: DASHBOARD ================= -->
+        <section id="tab-master" class="tab-panel hidden space-y-6">
+            <div><h2 class="text-xl sm:text-2xl font-bold tx">Whole Farm (master view)</h2><p class="text-sm tx3">Every batch combined. Read-only: add sales, costs and loans inside each batch so its money stays separate.</p></div>
+            <div id="ms-wallets" class="flex flex-wrap gap-2"></div>
+            <div id="ms-kpis" class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4"></div>
+            <div class="card overflow-hidden"><div class="p-4 hl"><h3 class="text-base font-bold tx">Batch by batch</h3><p class="text-xs tx3">Cash is each batch's own money. Equity values stock and produce at 90% of price, so it is not overstated.</p></div>
+                <div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="th"><tr><th class="px-3 py-2 font-semibold">Batch</th><th class="px-3 py-2 font-semibold text-right">Revenue</th><th class="px-3 py-2 font-semibold text-right">Costs</th><th class="px-3 py-2 font-semibold text-right">Profit</th><th class="px-3 py-2 font-semibold text-right">Cash</th><th class="px-3 py-2 font-semibold text-right">Loan owed</th><th class="px-3 py-2 font-semibold text-right">Equity</th></tr></thead><tbody id="ms-tbody" class="rule"></tbody></table></div></div>
+        </section>
+
+        <section id="tab-dashboard" class="tab-panel space-y-6">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-xl sm:text-2xl font-bold tx">Dashboard & Profit Analytics</h2>
+                        <span id="dash-type" class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30">Broilers</span>
+                    </div>
+                    <p id="dash-sub" class="text-sm tx3">Real-time cash flow, profitability, and market price simulations.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button data-click="switchTab('costs')" class="btn2 inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium shadow-sm"><i data-lucide="plus-circle" class="w-4 h-4"></i>Add Cost</button>
+                    <button data-click="switchTab('sales')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm transition"><i data-lucide="plus-circle" class="w-4 h-4"></i>Record Sale</button>
+                </div>
+            </div>
+
+            <div id="wallet-strip" class="flex flex-wrap gap-2"></div>
+
+            <!-- KPI cards (neon interior glow). Flock Remaining is last so the simulator sits directly after it. -->
+            <div class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
+                <div class="card kpi g-blue p-4">
+                    <div class="flex items-center justify-between"><span class="text-[11px] font-semibold uppercase tracking-wider tx3">Total Revenue</span><span class="kchip p-2 rounded-lg"><i data-lucide="arrow-up-right" class="w-4 h-4"></i></span></div>
+                    <p id="kpi-revenue" class="text-xl font-bold tx mt-3">KES 0</p><p id="kpi-revenue-sub" class="text-xs tx3 mt-1">0 sold</p>
+                </div>
+                <div class="card kpi g-orange p-4">
+                    <div class="flex items-center justify-between"><span class="text-[11px] font-semibold uppercase tracking-wider tx3">Total Costs</span><span class="kchip p-2 rounded-lg"><i data-lucide="arrow-down-right" class="w-4 h-4"></i></span></div>
+                    <p id="kpi-costs" class="text-xl font-bold tx mt-3">KES 0</p><p id="kpi-costs-sub" class="text-xs tx3 mt-1">0 expense entries</p>
+                </div>
+                <div id="kpi-card-profit" class="card kpi g-green p-4">
+                    <div class="flex items-center justify-between"><span id="kpi-profit-title" class="text-[11px] font-semibold uppercase tracking-wider tx3">Net Profit</span><span class="kchip p-2 rounded-lg"><i data-lucide="banknote" class="w-4 h-4"></i></span></div>
+                    <p id="kpi-profit" class="text-xl font-bold tx mt-3">KES 0</p><p class="text-xs tx3 mt-1">Revenue minus costs</p>
+                </div>
+                <div class="card kpi g-white p-4">
+                    <div class="flex items-center justify-between"><span class="text-[11px] font-semibold uppercase tracking-wider tx3">Profit Margin</span><span class="kchip p-2 rounded-lg"><i data-lucide="percent" class="w-4 h-4"></i></span></div>
+                    <p id="kpi-margin" class="text-xl font-bold tx mt-3">0.0%</p><p class="text-xs tx3 mt-1">Of total revenue</p>
+                </div>
+                <div class="card kpi g-amber p-4">
+                    <div class="flex items-center justify-between"><span id="kpi-be-title" class="text-[11px] font-semibold uppercase tracking-wider tx3">Break-even Birds</span><span class="kchip p-2 rounded-lg"><i data-lucide="target" class="w-4 h-4"></i></span></div>
+                    <p id="kpi-be" class="text-xl font-bold tx mt-3">0 birds</p><p id="kpi-be-sub" class="text-xs tx3 mt-1">At current selling price</p>
+                </div>
+                <div class="card kpi g-red p-4">
+                    <div class="flex items-center justify-between"><span id="kpi-rem-title" class="text-[11px] font-semibold uppercase tracking-wider tx3">Flock Remaining</span><span class="kchip p-2 rounded-lg"><i data-lucide="feather" class="w-4 h-4"></i></span></div>
+                    <p id="kpi-rem" class="text-xl font-bold tx mt-3">0 birds</p><p id="kpi-rem-sub" class="text-xs tx3 mt-1">0.0% loss</p>
+                </div>
+            </div>
+
+            <!-- Market Price Fluctuation Simulator (directly after Flock Remaining) -->
+            <div class="rounded-2xl p-5 sm:p-6 text-white shadow-md bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-900">
+                <div class="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-6">
+                    <div class="2xl:max-w-md">
+                        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 text-emerald-100 text-xs font-semibold mb-2"><i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>Market Price Fluctuation Simulator</div>
+                        <h3 class="text-lg font-bold">What if selling price changes?</h3>
+                        <p id="sim-desc" class="text-sm text-emerald-100/80 mt-1"></p>
+                    </div>
+                    <div class="flex-1 max-w-xl w-full space-y-3">
+                        <div class="flex items-center justify-between gap-4">
+                            <label id="sim-price-label" for="sim-price-slider" class="text-xs font-medium text-emerald-100 uppercase tracking-wider">Simulated Price / Bird</label>
+                            <div class="flex items-center gap-2 bg-white/10 border border-white/20 rounded-xl px-3 py-1.5">
+                                <span id="sim-cur" class="text-xs font-semibold text-emerald-200">KES</span>
+                                <input id="sim-price-input" type="number" min="0" step="any" class="no-spin w-20 bg-transparent text-white font-bold text-right focus:outline-none">
+                            </div>
+                        </div>
+                        <input id="sim-price-slider" type="range" min="200" max="1200" step="10" class="w-full h-2 bg-emerald-950/50 rounded-lg cursor-pointer">
+                        <div class="flex justify-between text-[11px] text-emerald-200/80"><span id="sim-min">200</span><button id="sim-reset" class="underline hover:text-white transition">Reset to default price</button><span id="sim-max">1,200</span></div>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 shrink-0">
+                        <div class="bg-white/10 rounded-xl p-3 border border-white/10"><span class="block text-[10px] uppercase tracking-wider text-emerald-200 font-semibold">Proj. Revenue</span><span id="sim-rev" class="block text-base font-bold mt-1">0</span></div>
+                        <div class="bg-white/10 rounded-xl p-3 border border-white/10"><span class="block text-[10px] uppercase tracking-wider text-emerald-200 font-semibold">Proj. Profit</span><span id="sim-profit" class="block text-base font-bold mt-1">0</span></div>
+                        <div class="bg-white/10 rounded-xl p-3 border border-white/10"><span class="block text-[10px] uppercase tracking-wider text-emerald-200 font-semibold">Proj. Margin</span><span id="sim-margin" class="block text-base font-bold mt-1">0%</span></div>
+                        <div class="bg-white/10 rounded-xl p-3 border border-white/10"><span class="block text-[10px] uppercase tracking-wider text-emerald-200 font-semibold">Break-even</span><span id="sim-be" class="block text-base font-bold mt-1">0</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="card p-5 lg:col-span-2">
+                    <div class="mb-4"><h3 class="text-base font-bold tx">Cash Flow Over Time</h3><p class="text-xs tx3">Cumulative costs vs. cumulative revenue vs. net cash position</p></div>
+                    <div class="relative h-72 w-full"><canvas id="chart-cashflow"></canvas></div>
+                </div>
+                <div class="card p-5">
+                    <div class="mb-4"><h3 class="text-base font-bold tx">Cost Breakdown</h3><p class="text-xs tx3">Expenses grouped by category</p></div>
+                    <div class="relative h-72 w-full flex items-center justify-center"><canvas id="chart-breakdown"></canvas></div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="card p-5">
+                    <div class="mb-4"><h3 class="text-base font-bold tx">Revenue vs. Costs</h3><p class="text-xs tx3">Side-by-side batch financial summary</p></div>
+                    <div class="relative h-64 w-full"><canvas id="chart-comparison"></canvas></div>
+                </div>
+                <div class="card p-5 lg:col-span-2">
+                    <div class="flex items-center justify-between mb-4">
+                        <div><h3 class="text-base font-bold tx">Recent Transactions</h3><p class="text-xs tx3">Latest costs and sales entries combined</p></div>
+                        <span class="text-xs font-medium tx3">Last 8 entries</span>
+                    </div>
+                    <div id="recent-list" class="rule"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= TAB: COSTS & CASH FLOW ================= -->
+        <section id="tab-costs" class="tab-panel hidden space-y-6">
+            <div><h2 class="text-xl sm:text-2xl font-bold tx">Costs & Cash Flow</h2><p class="text-sm tx3">Track every shilling spent: stock, feed, vet, utilities, labor and transport.</p></div>
+                        <div class="flex items-center gap-3 -mt-2"><button type="button" id="cs-stats-btn" data-label="summary" data-click="toggleSection('cs-stats')" class="btn2 px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5 shrink-0"></button><p id="cs-stats-bar" class="hidden text-xs font-medium tx2 truncate"></p></div>
+            <div id="cs-stats" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="card p-5"><span class="text-xs font-semibold uppercase tracking-wider tx3">Total Input Costs</span><p id="cs-total" class="text-2xl font-bold text-rose-600 mt-2">KES 0</p><p id="cs-count" class="text-xs tx3 mt-1">0 records</p></div>
+                <div class="card p-5"><span id="cs-per-title" class="text-xs font-semibold uppercase tracking-wider tx3">Cost Per Bird</span><p id="cs-per" class="text-2xl font-bold tx mt-2">KES 0</p><p id="cs-per-sub" class="text-xs tx3 mt-1">Shared across surviving stock</p></div>
+                <div class="card p-5"><span class="text-xs font-semibold uppercase tracking-wider tx3">Largest Cost Category</span><p id="cs-top" class="text-2xl font-bold tx mt-2">—</p><p id="cs-top-sub" class="text-xs tx3 mt-1">0% of total spend</p></div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="card p-5 h-fit">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 id="cost-form-title" class="text-base font-bold tx">Log New Cost</h3>
+                        <button id="cost-cancel" type="button" class="hidden text-xs font-medium tx3 hover:opacity-70 underline">Cancel Edit</button>
+                    </div>
+                    <form id="cost-form" class="space-y-3.5">
+                        <div class="grid grid-cols-2 gap-3">
+                            <div><label class="lbl">Date</label><input id="cost-date" type="date" required class="inp"></div>
+                            <div><label class="lbl">Category</label><select id="cost-cat" required class="inp"></select></div>
+                        </div>
+                        <div><label class="lbl">Description</label><input id="cost-desc" type="text" required placeholder="e.g., Starter Mash (50kg)" class="inp"></div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div><label class="lbl">Quantity</label><input id="cost-qty" type="number" step="any" min="0.01" required value="1" class="inp"></div>
+                            <div><label class="lbl">Unit Cost (<span class="cur-label">KES</span>)</label><input id="cost-unit" type="number" step="any" min="0" required placeholder="0" class="inp"></div>
+                        </div>
+                        <div class="sub p-3 flex items-center justify-between"><span class="text-xs font-medium tx2">Calculated Total</span><span id="cost-calc" class="text-base font-bold tx">KES 0</span></div>
+                        <div><label class="lbl">Paid From (Account)</label><select id="cost-method" class="inp"></select></div>
+                        <div><label class="lbl">Notes (optional)</label><input id="cost-notes" type="text" placeholder="Supplier, receipt ref, etc." class="inp"></div>
+                        <button type="submit" id="cost-submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition">Save Cost Entry</button>
+                    </form>
+                </div>
+                <div class="lg:col-span-2 space-y-6">
+                    <div class="card p-5"><h3 class="text-base font-bold tx mb-3">Spend by Category</h3><div id="cost-bars" class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3"></div></div>
+                    <div id="cost-ledger-card" class="card overflow-hidden">
+                        <div class="p-4 hl space-y-3">
+                            <div class="flex items-center justify-between gap-3"><div><h3 class="text-base font-bold tx">Expense Ledger</h3><p id="cost-ledger-sub" class="text-[11px] tx3"></p></div><button type="button" id="cost-expand" data-click="toggleLedger('cost')" class="btn2 px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5"><i data-lucide="maximize-2" class="w-3.5 h-3.5"></i><span>Expand</span></button></div>
+                            <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                                <input id="cost-search" type="search" placeholder="Search description, notes, amount..." class="inp !py-1.5 text-xs col-span-2">
+                                <select id="cost-filter" class="inp !py-1.5 text-xs"></select>
+                                <select id="cost-acc" class="inp !py-1.5 text-xs"></select>
+                                <select id="cost-sort" class="inp !py-1.5 text-xs"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="high">Amount: high to low</option><option value="low">Amount: low to high</option><option value="cat">Category A-Z</option></select>
+                                <input id="cost-from" type="date" title="From date" class="inp !py-1.5 text-xs"><input id="cost-to" type="date" title="To date" class="inp !py-1.5 text-xs">
+                                <button type="button" data-click="resetLedgerFilters('cost')" class="btn2 px-3 py-1.5 text-xs font-semibold">Clear filters</button>
+                            </div>
+                        </div>
+                        <div id="cost-scroll" class="ledger-scroll overflow-auto max-h-[36rem]">
+                            <table class="w-full text-left text-sm">
+                                <thead class="th"><tr><th class="px-4 py-3 font-semibold">Date</th><th class="px-4 py-3 font-semibold">Category</th><th class="px-4 py-3 font-semibold">Description</th><th class="px-4 py-3 font-semibold text-right">Qty × Unit</th><th class="px-4 py-3 font-semibold text-right">Total</th><th class="px-4 py-3 font-semibold text-right">Actions</th></tr></thead>
+                                <tbody id="cost-tbody" class="rule"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+                    <div id="cf-card" class="card p-5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="min-w-0"><h3 class="text-base font-bold tx">Cash Flow by Account</h3><p id="cf-sub" class="text-xs tx3"></p><p id="cf-body-bar" class="hidden text-xs font-medium tx2 mt-1"></p></div>
+                    <div class="flex items-center gap-2 shrink-0"><select id="cf-year" class="inp !w-auto !py-1.5 text-xs font-medium"></select><button type="button" id="cf-body-btn" data-label="cash flow" data-click="toggleSection('cf-body')" class="btn2 px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5"></button></div>
+                </div>
+                <div id="cf-body" class="mt-3">
+                    <div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="th"><tr><th class="px-2 py-2 font-semibold">Account</th><th class="px-2 py-2 font-semibold text-right">Opening</th><th class="px-2 py-2 font-semibold text-right">Sales</th><th class="px-2 py-2 font-semibold text-right">Funding</th><th class="px-2 py-2 font-semibold text-right">Moved in</th><th class="px-2 py-2 font-semibold text-right">Costs paid</th><th class="px-2 py-2 font-semibold text-right">Loan paid</th><th class="px-2 py-2 font-semibold text-right">Moved out</th><th class="px-2 py-2 font-semibold text-right">Closing</th></tr></thead><tbody id="cf-tbody" class="rule"></tbody></table></div>
+                    <div class="relative h-64 mt-4"><canvas id="chart-acc"></canvas></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= TAB: SALES & REVENUE ================= -->
+        <section id="tab-sales" class="tab-panel hidden space-y-6">
+            <div><h2 class="text-xl sm:text-2xl font-bold tx">Sales & Revenue</h2><p class="text-sm tx3">Log sales at fluctuating market prices, other farm revenue, and drawings (own use, recorded at KES 0).</p></div>
+                        <div class="flex items-center gap-3 -mt-2"><button type="button" id="ss-stats-btn" data-label="summary" data-click="toggleSection('ss-stats')" class="btn2 px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5 shrink-0"></button><p id="ss-stats-bar" class="hidden text-xs font-medium tx2 truncate"></p></div>
+            <div id="ss-stats" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="card p-5"><span class="text-xs font-semibold uppercase tracking-wider tx3">Total Revenue</span><p id="ss-total" class="text-2xl font-bold text-emerald-600 mt-2">KES 0</p><p id="ss-other-sub" class="text-xs tx3 mt-1">Includes KES 0 other revenue</p></div>
+                <div class="card p-5"><span id="ss-sold-title" class="text-xs font-semibold uppercase tracking-wider tx3">Total Birds Sold</span><p id="ss-sold" class="text-2xl font-bold tx mt-2">0</p><p id="ss-sold-sub" class="text-xs tx3 mt-1">Out of 0 starting</p></div>
+                <div class="card p-5"><span id="ss-rem-title" class="text-xs font-semibold uppercase tracking-wider tx3">Remaining Birds</span><p id="ss-rem" class="text-2xl font-bold text-amber-600 mt-2">0</p><p class="text-xs tx3 mt-1">Ready/growing stock</p></div>
+                <div class="card p-5"><span class="text-xs font-semibold uppercase tracking-wider tx3">Weighted Avg. Price</span><p id="ss-avg" class="text-2xl font-bold tx mt-2">KES 0</p><p class="text-xs tx3 mt-1">Across paid sales (drawings excluded)</p></div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="space-y-6">
+                <div class="card p-5 h-fit">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 id="sale-form-title" class="text-base font-bold tx">Record New Sale</h3>
+                        <button id="sale-cancel" type="button" class="hidden text-xs font-medium tx3 hover:opacity-70 underline">Cancel Edit</button>
+                    </div>
+                    <div id="sale-toggle" class="grid gap-1 p-1 sub mb-4"></div>
+                    <form id="sale-form" class="space-y-3.5">
+                        <div><label class="lbl">Date</label><input id="sale-date" type="date" required class="inp"></div>
+                        <div id="sale-desc-wrap" class="hidden"><label class="lbl">Revenue Item</label><input id="sale-desc" type="text" placeholder="e.g., Poultry Manure (Bags), Eggs" class="inp"></div>
+                        <div id="sale-cow-wrap" class="hidden"><label class="lbl">Which cows are you selling?</label><select id="sale-cow-status" class="inp"><option value="milking">Milking cows</option><option value="dry">Dry cows (not milking)</option></select></div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div><label id="sale-qty-label" class="lbl">Quantity</label><input id="sale-qty" type="number" step="any" min="0.01" required value="1" class="inp"></div>
+                            <div><label id="sale-price-label" class="lbl">Price / Bird</label><input id="sale-price" type="number" step="any" min="0" required class="inp"></div>
+                        </div>
+                        <div id="sale-hint" class="text-[11px] text-emerald-700 bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/20">Pre-filled from the batch default price. Edit freely if the market price fluctuates!</div>
+                        <div class="sub p-3 flex items-center justify-between"><span class="text-xs font-medium tx2">Total Revenue</span><span id="sale-calc" class="text-base font-bold text-emerald-600">KES 0</span></div>
+                        <div id="sale-method-wrap"><label class="lbl">Received In (Account)</label><select id="sale-method" class="inp"></select></div>
+                        <div><label class="lbl">Customer / Buyer (optional)</label><input id="sale-customer" type="text" placeholder="e.g., Mama Njeri Hotel, Walk-in" class="inp"></div>
+                        <div><label class="lbl">Notes (optional)</label><input id="sale-notes" type="text" placeholder="Payment via M-Pesa, cash, etc." class="inp"></div>
+                        <button type="submit" id="sale-submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition">Save Sale Entry</button>
+                    </form>
+                </div>
+                    <div id="calves-section" class="card p-5 hidden">
+                        <div class="mb-3"><h3 class="text-base font-bold tx">Calves &amp; Young Stock</h3><p class="text-xs tx3">Add calves when they are born. A Calf Sale below reduces this count and never the milking herd.</p></div>
+                        <div class="grid grid-cols-3 gap-3 mb-4">
+                            <div class="sub p-3"><p class="text-[10px] font-semibold uppercase tracking-wider tx3">Calves born</p><p id="cv-born" class="text-lg font-bold tx">0</p></div>
+                            <div class="sub p-3"><p class="text-[10px] font-semibold uppercase tracking-wider tx3">Calves sold</p><p id="cv-sold" class="text-lg font-bold tx">0</p></div>
+                            <div class="sub p-3"><p class="text-[10px] font-semibold uppercase tracking-wider tx3">On hand</p><p id="cv-hand" class="text-lg font-bold text-emerald-600">0</p></div>
+                        </div>
+                        <div class="space-y-4">
+                            <form id="calf-form" class="space-y-3">
+                                <div class="grid grid-cols-2 gap-3"><div><label class="lbl">Birth date</label><input id="cv-date" type="date" required class="inp"></div><div><label class="lbl">Calves born</label><input id="cv-qty" type="number" min="1" step="1" value="1" required class="inp"></div></div>
+                                <div><label class="lbl">Mother / notes</label><input id="cv-notes" type="text" placeholder="e.g., Daisy, heifer calf" class="inp"></div>
+                                <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition">Add Calf Birth</button>
+                            </form>
+                            <div class="overflow-auto max-h-56"><table class="w-full text-left text-sm"><thead class="th"><tr><th class="px-3 py-2 font-semibold">Date</th><th class="px-3 py-2 font-semibold text-right">Qty</th><th class="px-3 py-2 font-semibold">Notes</th><th class="px-3 py-2"></th></tr></thead><tbody id="calf-tbody" class="rule"></tbody></table></div>
+                        </div>
+                    </div>
+                    <div id="produce-section" class="card p-5">
+                        <div class="mb-3"><h3 id="pr-title" class="text-base font-bold tx">Produce</h3><p id="pr-sub" class="text-xs tx3"></p></div>
+                        <form id="pr-setup-form" class="space-y-3">
+                            <p class="text-xs tx2" id="pr-setup-q">Does this batch produce something you sell (milk, eggs)? Turn it on to track it. Leave it off for meat batches.</p>
+                            <div class="grid grid-cols-3 gap-3"><div><label class="lbl">Name</label><input id="pr-name" type="text" maxlength="24" class="inp"></div><div><label class="lbl">Unit</label><input id="pr-unit" type="text" maxlength="14" class="inp"></div><div><label class="lbl">Price / unit</label><input id="pr-price" type="number" min="0" step="any" class="inp"></div></div>
+                            <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition">Start tracking produce</button>
+                        </form>
+                        <div id="pr-main" class="hidden space-y-4">
+                            <div class="grid grid-cols-3 gap-3">
+                                <div class="sub p-3"><p id="pr-got-l" class="text-[10px] font-semibold uppercase tracking-wider tx3">Produced</p><p id="pr-got" class="text-sm font-bold tx">0</p></div>
+                                <div class="sub p-3"><p id="pr-sold-l" class="text-[10px] font-semibold uppercase tracking-wider tx3">Sold</p><p id="pr-sold" class="text-sm font-bold tx">0</p></div>
+                                <div class="sub p-3"><p id="pr-hand-l" class="text-[10px] font-semibold uppercase tracking-wider tx3">In store</p><p id="pr-hand" class="text-lg font-bold text-emerald-600">0</p></div>
+                            </div>
+                            <p id="pr-val" class="text-[11px] tx3 leading-snug"></p>
+                            <form id="pr-form" class="space-y-3">
+                                <div class="grid grid-cols-2 gap-3"><div><label class="lbl">Date</label><input id="pr-date" type="date" required class="inp"></div><div><label id="pr-qty-label" class="lbl">Quantity</label><input id="pr-qty" type="number" step="any" required class="inp"></div></div>
+                                <div class="grid grid-cols-2 gap-3"><div><label class="lbl">Type</label><select id="pr-kind" class="inp"><option value="harvest">Produced</option><option value="adjust">Adjust (+ or -)</option></select></div><div><label class="lbl">Note</label><input id="pr-note" type="text" maxlength="60" placeholder="optional" class="inp"></div></div>
+                                <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition">Add entry</button>
+                            </form>
+                            <div class="overflow-auto max-h-56"><table class="w-full text-left text-sm"><thead class="th"><tr><th class="px-3 py-2 font-semibold">Date</th><th class="px-3 py-2 font-semibold">Type</th><th class="px-3 py-2 font-semibold text-right">Qty</th><th class="px-3 py-2 font-semibold">Note</th><th class="px-3 py-2"></th></tr></thead><tbody id="pr-tbody" class="rule"></tbody></table></div>
+                            <button id="pr-off" type="button" data-click="stopProduce()" class="text-[11px] tx3 underline hover:opacity-80">Stop tracking produce</button>
+                        </div>
+                    </div>
+                </div>
+                <div id="sale-ledger-card" class="lg:col-span-2 card overflow-hidden h-fit">
+                    <div class="p-4 hl space-y-3">
+                        <div class="flex items-center justify-between gap-3"><div><h3 class="text-base font-bold tx">Revenue Ledger</h3><p id="sale-count" class="text-[11px] tx3">0 entries</p></div><button type="button" id="sale-expand" data-click="toggleLedger('sale')" class="btn2 px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5"><i data-lucide="maximize-2" class="w-3.5 h-3.5"></i><span>Expand</span></button></div>
+                        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                            <input id="sale-search" type="search" placeholder="Search item, customer, notes, amount..." class="inp !py-1.5 text-xs col-span-2">
+                            <select id="sale-type-f" class="inp !py-1.5 text-xs"></select>
+                            <select id="sale-acc" class="inp !py-1.5 text-xs"></select>
+                            <select id="sale-sort" class="inp !py-1.5 text-xs"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="high">Amount: high to low</option><option value="low">Amount: low to high</option><option value="cust">Customer A-Z</option></select>
+                            <input id="sale-from" type="date" title="From date" class="inp !py-1.5 text-xs"><input id="sale-to" type="date" title="To date" class="inp !py-1.5 text-xs">
+                            <button type="button" data-click="resetLedgerFilters('sale')" class="btn2 px-3 py-1.5 text-xs font-semibold">Clear filters</button>
+                        </div>
+                    </div>
+                    <div id="sale-scroll" class="ledger-scroll overflow-auto max-h-[36rem]">
+                        <table class="w-full text-left text-sm">
+                            <thead class="th"><tr><th class="px-4 py-3 font-semibold">Date</th><th class="px-4 py-3 font-semibold">Type / Item</th><th class="px-4 py-3 font-semibold">Customer</th><th class="px-4 py-3 font-semibold text-right">Qty × Price</th><th class="px-4 py-3 font-semibold text-right">Total</th><th class="px-4 py-3 font-semibold text-right">Actions</th></tr></thead>
+                            <tbody id="sale-tbody" class="rule"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= TAB: LOSSES & HEALTH ================= -->
+        <section id="tab-losses" class="tab-panel hidden space-y-6">
+            <div><h2 class="text-xl sm:text-2xl font-bold tx">Losses & Drawings</h2><p class="text-sm tx3">Deaths and spoilage are losses: their cost is shared across the surviving stock so break-even stays honest. Stock taken for own use goes under Drawings further down.</p></div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="card p-5"><span id="ls-total-title" class="text-xs font-semibold uppercase tracking-wider tx3">Total Birds Lost</span><p id="ls-total" class="text-2xl font-bold text-rose-600 mt-2">0</p><p id="ls-total-sub" class="text-xs tx3 mt-1">Excludes transfers</p></div>
+                <div class="card p-5"><span class="text-xs font-semibold uppercase tracking-wider tx3">% Stock Loss</span><p id="ls-pct" class="text-2xl font-bold text-amber-600 mt-2">0.0%</p><p class="text-xs tx3 mt-1">Losses ÷ starting stock</p></div>
+                <div class="card p-5"><span class="text-xs font-semibold uppercase tracking-wider tx3">Batch Transfers</span><p id="ls-transfer-sub" class="text-sm font-semibold tx mt-2">Move stock + costs between batches</p><button data-click="openTransferModal()" class="mt-2 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">Open Transfer Tool</button></div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="card p-5 h-fit">
+                    <h3 class="text-base font-bold tx mb-4">Log Loss</h3>
+                    <form id="loss-form" class="space-y-3.5">
+                        <div><label class="lbl">Date</label><input id="loss-date" type="date" required class="inp"></div>
+                        <div><label class="lbl">Loss Category</label><select id="loss-cat" class="inp"></select></div>
+                        <div><label id="loss-qty-label" class="lbl">Quantity</label><input id="loss-qty" type="number" min="0.1" step="any" required value="1" class="inp"></div>
+                        <div><label class="lbl">Notes / Reason</label><input id="loss-notes" type="text" placeholder="e.g., Heat stress, power outage" class="inp"></div>
+                        <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold shadow-sm transition">Record Loss</button>
+                    </form>
+                </div>
+                <div class="lg:col-span-2 card overflow-hidden h-fit">
+                    <div class="p-4 hl"><h3 class="text-base font-bold tx">Loss & Transfer Log</h3></div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="th"><tr><th class="px-4 py-3 font-semibold">Date</th><th class="px-4 py-3 font-semibold">Category</th><th class="px-4 py-3 font-semibold text-right">Qty</th><th class="px-4 py-3 font-semibold">Notes</th><th class="px-4 py-3 font-semibold text-right">Action</th></tr></thead>
+                            <tbody id="loss-tbody" class="rule"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+                    <!-- Drawings (own use) -->
+            <div id="drawings-section" class="space-y-6 pt-2">
+                <div><h3 class="text-lg font-bold tx">Drawings (own use)</h3><p class="text-sm tx3">Stock taken home or used by the household is recorded as sold for KES 0, so it leaves the flock without counting as a loss. The batch cost stays shared across the stock that remains.</p></div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="card p-5"><span id="dr-total-title" class="text-xs font-semibold uppercase tracking-wider tx3">Total Birds Drawn</span><p id="dr-total" class="text-2xl font-bold text-amber-600 mt-2">0</p><p class="text-xs tx3 mt-1">Recorded at KES 0 revenue</p></div>
+                    <div class="card p-5"><span class="text-xs font-semibold uppercase tracking-wider tx3">% of Starting Stock</span><p id="dr-pct" class="text-2xl font-bold tx mt-2">0.0%</p><p class="text-xs tx3 mt-1">Drawings ÷ starting stock</p></div>
+                    <div class="card p-5"><span class="text-xs font-semibold uppercase tracking-wider tx3">Cost Value Drawn</span><p id="dr-cost" class="text-2xl font-bold text-rose-600 mt-2">KES 0</p><p class="text-xs tx3 mt-1">What these cost you, at today's cost per head</p></div>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="card p-5 h-fit">
+                        <h3 class="text-base font-bold tx mb-4">Log Drawing</h3>
+                        <form id="dr-form" class="space-y-3.5">
+                            <div><label class="lbl">Date</label><input id="dr-date" type="date" required class="inp"></div>
+                            <div><label id="dr-qty-label" class="lbl">Quantity</label><input id="dr-qty" type="number" min="0.1" step="any" required value="1" class="inp"></div>
+                            <div><label class="lbl">Purpose / Notes</label><input id="dr-notes" type="text" placeholder="e.g., Family dinner, gift to relatives" class="inp"></div>
+                            <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold shadow-sm transition">Record Drawing</button>
+                        </form>
+                    </div>
+                    <div class="lg:col-span-2 card overflow-hidden h-fit">
+                        <div class="p-4 hl"><h3 class="text-base font-bold tx">Drawings Log</h3></div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead class="th"><tr><th class="px-4 py-3 font-semibold">Date</th><th class="px-4 py-3 font-semibold text-right">Qty</th><th class="px-4 py-3 font-semibold">Purpose</th><th class="px-4 py-3 font-semibold text-right">Cost Value</th><th class="px-4 py-3 font-semibold text-right">Action</th></tr></thead>
+                                <tbody id="dr-tbody" class="rule"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= TAB: BANK RATIOS ================= -->
+        <section id="tab-reports" class="tab-panel hidden space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div><h2 class="text-xl sm:text-2xl font-bold tx">Bank-Ready Financial Ratios</h2><p class="text-sm tx3">Underwriting metrics for <span id="rt-batch-name" class="font-semibold"></span>: its own loans, capital, sales and costs.</p></div>
+                <div class="flex items-center gap-2">
+                    <button data-click="exportCSV()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 transition"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>Export CSV</button>
+                    <button data-click="exportJSON()" class="btn2 px-3.5 py-2 text-xs font-semibold flex items-center gap-1.5"><i data-lucide="file-json" class="w-3.5 h-3.5"></i>Export JSON</button>
+                </div>
+            </div>
+            <div class="card p-5">
+                <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-3">
+                    <div><h3 class="text-sm font-bold tx">Loan Information</h3><p class="text-[11px] tx3">Worked out from your Loans tab. With no loan these stay at zero.</p></div>
+                    <div class="flex gap-2"><div><label class="lbl">Loan</label><select id="rt-loan" class="inp !py-1.5 text-xs"></select></div><div><label class="lbl">As at</label><input id="rt-asat" type="date" class="inp !py-1.5 text-xs"></div></div>
+                </div>
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="sub p-3"><p class="text-[10px] font-semibold uppercase tracking-wider tx3">Current Liabilities</p><p id="bs-liab" class="text-base font-bold tx mt-1">KES 0</p><p class="text-[10px] tx3">Principal due in 12 months</p></div>
+                    <div class="sub p-3"><p class="text-[10px] font-semibold uppercase tracking-wider tx3">Total Debt / Loans</p><p id="bs-debt" class="text-base font-bold tx mt-1">KES 0</p><p class="text-[10px] tx3">Principal still owed</p></div>
+                    <div id="eqwrap" class="sub p-3 eqwrap" tabindex="0"><p class="text-[10px] font-semibold uppercase tracking-wider tx3">Owner Equity <span class="normal-case font-medium">(tap)</span></p><p id="bs-equity" class="text-base font-bold tx mt-1">KES 0</p><p class="text-[10px] tx3">Cash + stock + produce + herd cost - loan</p><div id="eq-pop" class="eq-pop card p-4 cursor-default"></div></div>
+                    <div class="sub p-3"><p class="text-[10px] font-semibold uppercase tracking-wider tx3">Annual Debt Service</p><p id="bs-svc" class="text-base font-bold tx mt-1">KES 0</p><p class="text-[10px] tx3">Instalments due in 12 months</p></div>
+                </div>
+            </div>
+            <p class="text-[11px] tx3 -mt-2">Stock, harvest and produce are counted at <b>90%</b> of your set price on purpose, so banks never see an overstated figure.</p>
+            <div id="ratios-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+            <p class="text-[11px] tx3">Basis: COGS = direct costs (feed, stock, meds, seed, etc.; animals bought and loan interest excluded); herd purchases count as assets; DSCR = last 12 months' profit before interest over the next 12 months' instalments; inventory = remaining stock × default price × 90% (dairy herds are non-current, so excluded); transfers net to zero across batches.</p>
+        </section>
+
+        <!-- ================= TAB: LOANS ================= -->
+        <section id="tab-loans" class="tab-panel hidden space-y-6">
+            <div><h2 class="text-xl sm:text-2xl font-bold tx">Loans <span id="ln-batch-title" class="text-sm font-medium tx3"></span></h2><p class="text-sm tx3">Borrowing, repayment schedules and owner capital for this batch. With no loan, everything here (and the loan figures on Bank Ratios) stays at zero.</p></div>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="card p-5"><span class="text-xs font-semibold uppercase tracking-wider tx3">Borrowed</span><p id="ln-borrowed" class="text-xl font-bold tx mt-2">KES 0</p><p id="ln-count" class="text-xs tx3 mt-1">0 loans</p></div>
+                <div class="card p-5"><span class="text-xs font-semibold uppercase tracking-wider tx3">Still Owed</span><p id="ln-out" class="text-xl font-bold text-rose-600 mt-2">KES 0</p><p class="text-xs tx3 mt-1">Principal outstanding today</p></div>
+                <div class="card p-5"><span class="text-xs font-semibold uppercase tracking-wider tx3">Interest (whole term)</span><p id="ln-int" class="text-xl font-bold tx mt-2">KES 0</p><p id="ln-int-sub" class="text-xs tx3 mt-1">KES 0 paid so far</p></div>
+                <div class="card p-5"><span class="text-xs font-semibold uppercase tracking-wider tx3">Next Instalment</span><p id="ln-next" class="text-xl font-bold tx mt-2">KES 0</p><p id="ln-next-sub" class="text-xs tx3 mt-1">Nothing due</p></div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="space-y-6">
+                <div class="card p-5 h-fit">
+                    <h3 class="text-base font-bold tx mb-1">Add a Loan</h3><p class="text-[11px] tx3 mb-4">Loans belong to the batch you have open. Switch batch at the top to see another batch's loans.</p>
+                    <form id="loan-form" class="space-y-3">
+                        <div><label class="lbl">Quick fill (2023 bank rates)</label><select id="ln-preset" class="inp"><option value="">Custom lender</option><option value="kcb">KCB Bank - 13.5%</option><option value="equity">Equity Bank - 15.2%</option></select></div>
+                        <div class="grid grid-cols-2 gap-3"><div><label class="lbl">Loan name</label><input id="ln-name" type="text" required maxlength="40" placeholder="e.g., KCB Dairy Loan" class="inp"></div><div><label class="lbl">Lender</label><input id="ln-lender" type="text" maxlength="40" placeholder="Bank / Sacco" class="inp"></div></div>
+                        <div class="sub p-2.5 text-xs tx2">Saving to batch: <span id="ln-batch-name" class="font-semibold tx"></span></div>
+                        <div class="grid grid-cols-2 gap-3"><div><label class="lbl">Amount (<span class="cur-label">KES</span>)</label><input id="ln-principal" type="number" min="1" step="any" required class="inp"></div><div><label class="lbl">Interest % / year</label><input id="ln-rate" type="number" min="0" step="any" required class="inp"></div></div>
+                        <div class="grid grid-cols-2 gap-3"><div><label class="lbl">Term (months)</label><input id="ln-term" type="number" min="1" step="1" required value="48" class="inp"></div><div><label class="lbl">Interest-only months</label><input id="ln-grace" type="number" min="0" step="1" value="0" class="inp"></div></div>
+                        <div><label class="lbl">How it is repaid</label><select id="ln-type" class="inp"><option value="emi">Equal monthly instalments (reducing balance)</option><option value="principal">Equal principal + interest on balance</option><option value="interest">Interest-only, principal at the end</option></select></div>
+                        <div><label class="lbl">Loan received on</label><input id="ln-start" type="date" required class="inp"></div><div><label class="lbl">Pay day of month</label><input id="ln-payday" type="number" min="1" max="31" value="28" class="inp"></div>
+                        <div><label class="lbl">Instalments paid from</label><select id="ln-payfrom" class="inp"></select></div>
+                        <label class="flex items-center gap-2 text-xs tx2 cursor-pointer"><input id="ln-running" type="checkbox" class="accent-emerald-600"> I'm already repaying this loan (onboarding)</label>
+                        <div id="ln-running-wrap" class="hidden space-y-2"><div><label class="lbl">Start tracking from</label><input id="ln-track" type="date" class="inp"></div><p id="ln-preview" class="text-[11px] tx2 sub p-2.5"></p></div>
+                        <label id="ln-recv-row" class="flex items-center gap-2 text-xs tx2 cursor-pointer"><input id="ln-recv" type="checkbox" checked class="accent-emerald-600"> Record the money received</label>
+                        <div id="ln-recv-wrap"><label class="lbl">Money received in</label><select id="ln-recv-acc" class="inp"></select></div>
+                        <p class="text-[11px] tx3">First instalment falls one month after the loan, the way banks normally start. Interest is booked as a cost, principal only moves money.</p>
+                        <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition">Save Loan</button>
+                    </form>
+                </div>
+                <div class="card p-5 h-fit">
+                    <div class="flex items-center justify-between mb-1"><h3 class="text-base font-bold tx">Owner Capital</h3><span id="cap-total" class="text-sm font-bold text-emerald-600">KES 0</span></div>
+                    <p class="text-[11px] tx3 mb-3">Your own money put into this batch. It sets this batch's starting equity.</p>
+                    <form id="cap-form" class="space-y-3">
+                        <div class="grid grid-cols-2 gap-3"><div><label class="lbl">Amount</label><input id="cap-amt" type="number" min="1" step="any" required class="inp"></div><div><label class="lbl">Date</label><input id="cap-date" type="date" required class="inp"></div></div>
+                        <div><label class="lbl">Put into account</label><select id="cap-acc" class="inp"></select></div>
+                        <div><label class="lbl">Note (optional)</label><input id="cap-note" type="text" maxlength="60" placeholder="e.g., Savings, family contribution" class="inp"></div>
+                        <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30 text-sm font-semibold transition">+ Add Capital</button>
+                    </form>
+                    <div id="cap-list" class="rule mt-3"></div>
+                </div>
+                </div>
+                <div class="lg:col-span-2 space-y-6">
+                    <div id="loan-list" class="space-y-3"></div>
+                    <div class="card overflow-hidden">
+                        <div class="p-4 hl flex items-center justify-between gap-3"><h3 class="text-base font-bold tx">Repayment Schedule</h3><select id="ln-sched-sel" class="inp !w-auto !py-1.5 text-xs font-medium"></select></div>
+                        <div class="overflow-auto max-h-96"><table class="w-full text-left text-xs"><thead class="th"><tr><th class="px-3 py-2 font-semibold">#</th><th class="px-3 py-2 font-semibold">Due</th><th class="px-3 py-2 font-semibold text-right">Instalment</th><th class="px-3 py-2 font-semibold text-right">Principal</th><th class="px-3 py-2 font-semibold text-right">Interest</th><th class="px-3 py-2 font-semibold text-right">Balance</th><th class="px-3 py-2 font-semibold">Status</th></tr></thead><tbody id="ln-sched-tbody" class="rule"></tbody></table></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= TAB: UNMATCHED (mobile) ================= -->
+        <section id="tab-unmatched" class="tab-panel hidden space-y-4">
+            <div><h2 class="text-xl font-bold tx">Unmatched Transactions</h2><p class="text-sm tx3">Incoming M-Pesa Pochi / Till payments waiting to be matched to a batch.</p></div>
+            <div id="unm-mobile" class="space-y-3"></div>
+        </section>
+
+        <!-- ================= TAB: SETTINGS ================= -->
+        <section id="tab-settings" class="tab-panel hidden space-y-6">
+            <div><h2 class="text-xl sm:text-2xl font-bold tx">Settings & Data</h2><p class="text-sm tx3">Batch details, default selling price, currency, accounts, import and backup/reset options.</p></div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div id="set-batch-card" class="card p-6">
+                    <div class="flex items-center gap-2 mb-5"><i data-lucide="sliders" class="w-5 h-5 text-emerald-600"></i><h3 class="text-base font-bold tx">Business & Pricing Defaults</h3></div>
+                    <form id="settings-form" class="space-y-4">
+                        <div><label class="lbl">Business / Batch Name</label><input id="set-name" type="text" required placeholder="e.g., Batch 1 - 100 Broilers" class="inp"></div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div><label class="lbl">Currency Symbol</label><input id="set-currency" type="text" required maxlength="6" placeholder="KES" class="inp"></div>
+                            <div><label id="set-qty-label" class="lbl">Starting Stock</label><input id="set-qty" type="number" min="0" step="any" class="inp"></div>
+                        </div>
+                        <div><label id="set-price-label" class="lbl">Default / Current Selling Price per Bird</label><input id="set-price" type="number" min="0" step="any" required class="inp font-semibold"><p class="text-xs tx3 mt-1">Pre-fills new sales and drives break-even and profit projections. Starting stock can be 0 for batches that receive transfers.</p></div>
+                        <button type="submit" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition"><i data-lucide="save" class="w-4 h-4"></i>Save Settings</button>
+                    </form>
+                </div>
+
+                <div class="card p-6">
+                    <div class="flex items-center gap-2 mb-5"><i data-lucide="palette" class="w-5 h-5 text-emerald-600"></i><h3 class="text-base font-bold tx">Branding & Farm Profile</h3></div>
+                    <form id="brand-form" class="space-y-4">
+                        <div><label class="lbl">App / Farm Name</label><input id="set-brand" type="text" required class="inp"></div>
+                        <div><label class="lbl">Owner Name</label><input id="set-owner" type="text" required class="inp"></div>
+                        <div><label class="lbl">Icon <span id="icon-note" class="hidden text-emerald-600 dark:text-emerald-400 font-normal">(imported logo active, pick an icon to replace it)</span></label><div id="icon-picker" class="flex flex-wrap gap-2"></div></div>
+                        <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition">Save Profile</button>
+                    </form>
+                </div>
+
+                <div class="card p-6 space-y-3">
+                    <div class="flex items-center gap-2 mb-2"><i data-lucide="upload" class="w-5 h-5 text-emerald-600"></i><h3 class="text-base font-bold tx">Import from FlockLedger 1</h3></div>
+                    <p class="text-xs tx2">Upload a FlockLedger 1 JSON backup. Costs, sales (and any loss entries) become a new poultry batch and the FlockLedger 1 icon comes with it. Re-importing the same file never duplicates records.</p>
+                    <input id="import-file" type="file" accept=".json,application/json" class="inp !text-xs">
+                    <div><label class="lbl">Assign imported transactions to</label><select id="import-account" class="inp"></select></div>
+                    <label class="flex items-center gap-2 text-xs tx2 cursor-pointer"><input id="import-replace" type="checkbox" class="accent-emerald-600"> Replace sample/demo data first</label>
+                    <button id="import-btn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition flex items-center justify-center gap-2"><i data-lucide="upload" class="w-4 h-4"></i>Import JSON</button>
+                </div>
+
+                <div class="card p-6 space-y-3">
+                    <div class="flex items-center justify-between mb-2"><div class="flex items-center gap-2"><i data-lucide="arrow-left-right" class="w-5 h-5 text-emerald-600"></i><h3 class="text-base font-bold tx">Funding &amp; Transfers</h3></div><span id="mv-count" class="text-[11px] tx3"></span></div>
+                    <div id="mv-list" class="rule max-h-80 overflow-y-auto pr-1"></div>
+                    <p class="text-[11px] tx3">Owner capital, loan money and moves between Cash, Pochi and Bank. These change account balances but are not revenue or costs.</p>
+                </div>
+
+                <div class="card p-6 space-y-3">
+                    <div class="flex items-center gap-2 mb-2"><i data-lucide="bell-ring" class="w-5 h-5 text-emerald-600"></i><h3 class="text-base font-bold tx">Cash &amp; Pochi Sweep Alert</h3></div>
+                    <p class="text-xs tx2">Get a reminder when Cash and Pochi together reach this amount, then you decide when to move the money to the bank. Leave at 0 to switch it off.</p>
+                    <form id="sweep-set-form" class="space-y-3">
+                        <div class="grid grid-cols-2 gap-3"><div><label class="lbl">Alert at (<span class="cur-label">KES</span>)</label><input id="sweep-threshold" type="number" min="0" step="any" class="inp" placeholder="e.g., 20000"></div><div><label class="lbl">Usual deposit account</label><select id="sweep-target" class="inp"></select></div></div>
+                        <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30 text-sm font-semibold transition">Save Alert</button>
+                    </form>
+                    <div class="sub p-3"><p class="text-[10px] font-semibold uppercase tracking-wider tx3">Cash + Pochi now</p><p id="sweep-now" class="text-lg font-bold tx">KES 0</p><p id="sweep-now-sub" class="text-[11px] tx3"></p></div>
+                    <button type="button" data-click="openSweep(true)" class="w-full py-2 rounded-xl btn2 text-xs font-semibold">Move money to bank now</button>
+                    <div id="sweep-history" class="rule"></div>
+                </div>
+
+                <div class="card p-6 space-y-3">
+                    <div class="flex items-center gap-2 mb-2"><i data-lucide="smartphone" class="w-5 h-5 text-emerald-600"></i><h3 class="text-base font-bold tx">Pochi & Bank Accounts</h3></div>
+                    <div id="acc-list" class="rule"></div>
+                    <form id="acc-form" class="grid grid-cols-2 gap-2 pt-3 hl border-t border-transparent" style="border-top:1px solid var(--bd)">
+                        <select id="acc-type" class="inp"><option value="pochi">Pochi la Biashara</option><option value="bank">Bank Account</option></select>
+                        <input id="acc-name" type="text" required maxlength="40" placeholder="Name e.g. Pochi - Shop" class="inp">
+                        <input id="acc-ref" type="text" maxlength="40" placeholder="Phone / A/C no. (optional)" class="inp col-span-2">
+                        <button type="submit" class="col-span-2 py-2.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30 text-sm font-semibold hover:opacity-80 transition">+ Add Account</button>
+                    </form>
+                    <p class="text-[11px] tx3">Cash is permanent. An account holding a balance can't be deleted: archive it and its balance stays visible as an old account.</p>
+                </div>
+
+                <div class="card p-6 lg:col-span-2">
+                    <div class="flex items-center gap-2 mb-4"><i data-lucide="layers" class="w-5 h-5 text-emerald-600"></i><h3 class="text-base font-bold tx">Preferences & Batches</h3></div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
+                        <div><label class="lbl">Appearance</label><select id="set-theme" class="inp"><option value="auto">Auto (follow my device)</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
+                        <label class="flex items-start gap-2 text-xs tx2 sm:pt-5"><input id="set-untracked" type="checkbox" class="mt-0.5"><span>Count money with no account chosen as <b>Cash</b> (sales add, costs subtract)</span></label>
+                    </div>
+                    <p class="text-xs tx3 mb-2">Manage batches. Mark a batch finished to unlock deleting it (you must type its name, and the last batch can never be deleted).</p>
+                    <div id="batch-mgr" class="space-y-2"></div>
+                </div>
+                <div class="card p-6 lg:col-span-2">
+                    <div class="flex items-center gap-2 mb-4"><i data-lucide="database" class="w-5 h-5 text-emerald-600"></i><h3 class="text-base font-bold tx">Data Management</h3></div>
+                    <p class="text-sm tx2 mb-4">All records are saved automatically in your browser's <span class="font-semibold">localStorage</span>. Export backups anytime for accounting or spreadsheet analysis.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                        <button data-click="exportCSV()" class="btn2 flex items-center gap-3 px-4 py-3 text-left"><span class="p-2 rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i></span><span><span class="block text-sm font-semibold tx">Export CSV</span><span class="block text-xs tx3">Excel / Google Sheets</span></span></button>
+                        <button data-click="exportJSON()" class="btn2 flex items-center gap-3 px-4 py-3 text-left"><span class="p-2 rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-500/15"><i data-lucide="file-json" class="w-4 h-4"></i></span><span><span class="block text-sm font-semibold tx">Export JSON</span><span class="block text-xs tx3">Complete snapshot</span></span></button>
+                        <button data-click="openNewBatchModal()" class="btn2 flex items-center gap-3 px-4 py-3 text-left"><span class="p-2 rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15"><i data-lucide="plus" class="w-4 h-4"></i></span><span><span class="block text-sm font-semibold tx">New Batch / Profile</span><span class="block text-xs tx3">Poultry, dairy, goats, crops</span></span></button>
+                        <button data-click="confirmSample()" class="flex items-center gap-3 px-4 py-3 text-left rounded-xl border border-amber-200 bg-amber-50 hover:opacity-80 dark:bg-amber-500/10 dark:border-amber-500/30 transition"><span class="p-2 rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-500/20"><i data-lucide="sparkles" class="w-4 h-4"></i></span><span><span class="block text-sm font-semibold text-amber-900 dark:text-amber-200">Load Sample Data</span><span class="block text-xs text-amber-700 dark:text-amber-300">Broiler JSON + dairy demo</span></span></button>
+                    </div>
+                    <div class="pt-5 mt-5" style="border-top:1px solid var(--bd)"><button data-click="confirmClear()" class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/30 text-sm font-semibold transition"><i data-lucide="trash-2" class="w-4 h-4"></i>Reset & Clear All Data</button></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <aside id="rail" class="hidden md:flex flex-col w-80 shrink-0 p-4" style="background:var(--card2);border-left:1px solid var(--bd)">
+        <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span><h3 class="text-sm font-bold tx">Unmatched Inbox</h3><span id="rail-badge" class="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold">0</span></div>
+            <button data-click="toggleRail()" class="p-1 rounded-lg tx3 hover:opacity-70" title="Collapse"><i data-lucide="panel-right-close" class="w-4 h-4"></i></button>
+        </div>
+        <p class="text-[11px] tx3 mb-3">Match incoming M-Pesa payments or dismiss unrelated transfers.</p>
+        <div id="rail-list" class="space-y-3 overflow-y-auto flex-1 pr-1"></div>
+    </aside>
+    </div>
+
+    <footer class="card !rounded-none !border-x-0 !border-b-0 py-4 mt-8">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs tx3">
+            <span><strong>FlockLedger</strong> v5.1 — Built for small poultry & agribusiness owners</span>
+            <span>Data stored locally in your browser</span>
+        </div>
+    </footer>
+    <div id="ledger-backdrop" class="hidden fixed inset-0 bg-black/60" style="z-index:65" data-click="closeLedgers()"></div>
+    <script src="assets/vendor/chart.umd.js"></script>
+    <script src="assets/vendor/lucide.min.js"></script>
+    <script src="assets/app.js"></script>
+</body>
+</html>
